@@ -98,9 +98,22 @@ async function isUpgraded(request: MediaRequest): Promise<boolean> {
   );
 }
 
+/**
+ * Clears the flag without running the request subscriber: it would get a
+ * record holding only this one column and log an error for the missing media.
+ */
+async function stopWatching(requestId: number): Promise<void> {
+  await getRepository(MediaRequest)
+    .createQueryBuilder()
+    .update()
+    .set({ upgradePending: false })
+    .where('id = :id', { id: requestId })
+    .callListeners(false)
+    .execute();
+}
+
 async function notifyUpgraded(request: MediaRequest): Promise<void> {
   const tmdb = new TheMovieDb();
-  const repository = getRepository(MediaRequest);
   const shared = {
     notifyAdmin: false,
     notifySystem: true,
@@ -113,11 +126,11 @@ async function notifyUpgraded(request: MediaRequest): Promise<void> {
   const poster = (path?: string) =>
     `https://image.tmdb.org/t/p/w600_and_h900_bestv2${path}`;
 
-  // Update, not save: the request subscriber must not see this as a new
+  // Not a save: the request subscriber must not see this as a new
   // completion. Cleared before sending so a crash can't repeat the email.
   if (request.media.mediaType === MediaType.MOVIE) {
     const movie = await tmdb.getMovie({ movieId: request.media.tmdbId });
-    await repository.update(request.id, { upgradePending: false });
+    await stopWatching(request.id);
     notificationManager.sendNotification(Notification.MEDIA_AVAILABLE, {
       ...shared,
       event: 'Movie Request Now Available',
@@ -131,7 +144,7 @@ async function notifyUpgraded(request: MediaRequest): Promise<void> {
   }
 
   const tv = await tmdb.getTvShow({ tvId: request.media.tmdbId });
-  await repository.update(request.id, { upgradePending: false });
+  await stopWatching(request.id);
   notificationManager.sendNotification(Notification.MEDIA_AVAILABLE, {
     ...shared,
     event: 'Series Request Now Available',
@@ -178,7 +191,7 @@ export async function runUpgradeCheck(): Promise<void> {
           Date.now() - request.createdAt.getTime() >
           UPGRADE_WAIT_DAYS * MS_PER_DAY
         ) {
-          await repository.update(request.id, { upgradePending: false });
+          await stopWatching(request.id);
           logger.info('Upgrade never arrived, no longer watching it', {
             label: 'Upgrade Check',
             requestId: request.id,
