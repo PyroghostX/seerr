@@ -30,6 +30,10 @@ function makeSeason(
   } as unknown as Season;
 }
 
+// A season that has not aired yet, whenever the tests run. A fixed date
+// (2026-10-08) made these fail once that day passed.
+const NEXT_YEAR = `${new Date().getUTCFullYear() + 1}-10-08`;
+
 describe('requestSeasonsSatisfied', () => {
   it('does not wait for a season closed as not found', () => {
     const request = makeRequest(false, [
@@ -76,7 +80,7 @@ describe('requestSeasonsSatisfied', () => {
       last_episode_to_air: { season_number: 27, episode_number: 24 },
       seasons: [
         { season_number: 27, episode_count: 24, air_date: '2025-09-25' },
-        { season_number: 28, episode_count: 10, air_date: '2026-10-08' },
+        { season_number: 28, episode_count: 10, air_date: NEXT_YEAR },
       ],
     };
 
@@ -92,7 +96,7 @@ describe('requestSeasonsSatisfied', () => {
     const tvShow = {
       last_episode_to_air: { season_number: 27, episode_number: 24 },
       seasons: [
-        { season_number: 28, episode_count: 10, air_date: '2026-10-08' },
+        { season_number: 28, episode_count: 10, air_date: NEXT_YEAR },
       ],
     };
 
