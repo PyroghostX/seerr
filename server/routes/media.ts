@@ -11,6 +11,7 @@ import type {
   MediaResultsResponse,
   MediaWatchDataResponse,
 } from '@server/interfaces/api/mediaInterfaces';
+import { rollUpShowStatus } from '@server/lib/availabilityMismatch';
 import { silenceAvailableNotifications } from '@server/lib/notificationSilence';
 import { Permission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
@@ -123,6 +124,55 @@ mediaRoutes.post<
     // their requesters aren't told
     if (req.params.status === 'available' && req.body.notify === false) {
       silenceAvailableNotifications(media.id);
+    }
+
+    // "Mark Season N as Available": only the listed seasons change and the
+    // show's status is rolled up from its aired seasons, so the other seasons
+    // stay as they are.
+    if (req.params.status === 'available' && req.body.seasonsOnly === true) {
+      const seasonNumbers: number[] = (req.body.seasons ?? [])
+        .map((s: { seasonNumber?: number }) => Number(s?.seasonNumber))
+        .filter((n: number) => Number.isInteger(n) && n >= 0);
+
+      if (media.mediaType !== MediaType.TV || is4k || !seasonNumbers.length) {
+        return next({
+          status: 400,
+          message: 'Seasons can only be marked available on a series.',
+        });
+      }
+
+      try {
+        for (const seasonNumber of seasonNumbers) {
+          const season = media.seasons.find(
+            (s) => s.seasonNumber === seasonNumber
+          );
+
+          if (season) {
+            season.status = MediaStatus.AVAILABLE;
+          } else {
+            media.seasons.push(
+              seasonRepository.create({
+                seasonNumber,
+                status: MediaStatus.AVAILABLE,
+              })
+            );
+          }
+        }
+
+        const tvShow = await new TheMovieDb().getTvShow({
+          tvId: media.tmdbId,
+        });
+        media.status = rollUpShowStatus(media.seasons, tvShow, media.status);
+        // Always a change on the show's own row, so its requests are checked
+        // even when the show stays partially available.
+        media.lastSeasonChange = new Date();
+
+        await mediaRepository.save(media);
+
+        return res.status(200).json(media);
+      } catch (e) {
+        return next({ status: 500, message: e.message });
+      }
     }
 
     switch (req.params.status) {

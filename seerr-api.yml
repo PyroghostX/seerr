@@ -7645,6 +7645,13 @@ paths:
                   description: |
                     For `available` only: false completes the requests without
                     sending the "now available" notification. Defaults to true.
+                seasonsOnly:
+                  type: boolean
+                  example: false
+                  description: |
+                    For `available` on a series: true marks only the seasons
+                    listed in `seasons` available and rolls the show's status
+                    up from its aired seasons.
       responses:
         '200':
           description: Returned media

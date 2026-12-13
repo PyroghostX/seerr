@@ -72,6 +72,7 @@ const messages = defineMessages('components.ManageSlideOver', {
   markavailablesilent: 'Mark as Available (no notification)',
   mark4kavailable: 'Mark as Available in 4K',
   markallseasonsavailable: 'Mark All Seasons as Available',
+  markseasonavailable: 'Mark Season {seasonNumber} as Available',
   markallseasons4kavailable: 'Mark All Seasons as Available in 4K',
   opentautulli: 'Open in Tautulli',
   plays:
@@ -223,6 +224,28 @@ const ManageSlideOver = ({
       revalidate();
     }
   };
+
+  const markSeasonAvailable = async (seasonNumber: number) => {
+    if (data.mediaInfo) {
+      await axios.post(`/api/v1/media/${data.mediaInfo.id}/available`, {
+        seasonsOnly: true,
+        seasons: [{ seasonNumber }],
+      });
+      revalidate();
+    }
+  };
+
+  // Seasons that could be marked available one at a time
+  const markableSeasons =
+    mediaType === 'tv'
+      ? (data as TvDetails).seasons.filter(
+          (season) =>
+            season.seasonNumber !== 0 &&
+            data.mediaInfo?.seasons?.find(
+              (s) => s.seasonNumber === season.seasonNumber
+            )?.status !== MediaStatus.AVAILABLE
+        )
+      : [];
 
   // Only one quality set means a title closed as not found, with no Blocklist
   // row to show.
@@ -717,6 +740,22 @@ const ManageSlideOver = ({
                     </span>
                   </Button>
                 )}
+                {data?.mediaInfo.status !== MediaStatus.AVAILABLE &&
+                  markableSeasons.map((season) => (
+                    <Button
+                      key={`mark-season-${season.seasonNumber}`}
+                      onClick={() => markSeasonAvailable(season.seasonNumber)}
+                      className="w-full"
+                      buttonType="success"
+                    >
+                      <CheckCircleIcon />
+                      <span>
+                        {intl.formatMessage(messages.markseasonavailable, {
+                          seasonNumber: season.seasonNumber,
+                        })}
+                      </span>
+                    </Button>
+                  ))}
                 {data?.mediaInfo.status4k !== MediaStatus.AVAILABLE &&
                   settings.currentSettings.series4kEnabled && (
                     <Button
